@@ -187,13 +187,38 @@ const send=(text,img="")=>R.child("messages/"+room).push({from:uid,name:me.name,
 function bot(){
   chatScreen("🤖 SendyBot");room="bot";
   botSay({name:"SendyBot",text:"Halo! Pilih perintah di bawah atau ketik sendiri."});
-  $("view").prepend(el("div",{className:"cmd"},...["/salam","/doa","/waktu","/bantuan"].map(c=>btn(c,()=>{botSay({text:c},true);reply(c)}))));
+  $("view").prepend(el("div",{className:"cmd"},...["/salam","/doa","/waktu","/bantuan","/key"].map(c=>btn(c,()=>{botSay({text:c},true);reply(c)}))));
 }
-function botSay(m,mine){$("view").append(bubble({...m,at:Date.now()},mine));$("view").scrollTop=$("view").scrollHeight}
-function reply(t){
-  t=t.toLowerCase();
-  const text=t.includes("salam")?"Wa’alaikumussalam warahmatullah.":t.includes("doa")?"Rabbi zidni ‘ilma — Ya Tuhanku, tambahkanlah ilmuku. (QS Thaha: 114)":t.includes("waktu")?"Sekarang "+time(Date.now()):"Perintah yang saya pahami: salam, doa, waktu.";
-  botSay({name:"SendyBot",text});
+function botSay(m,mine){const e=bubble({...m,at:Date.now()},mine);$("view").append(e);$("view").scrollTop=$("view").scrollHeight;return e}
+const hist=[];
+const SYS="Kamu SendyBot, asisten ramah di aplikasi SendyHost. Jawab singkat dalam bahasa Indonesia.";
+async function askAI(){
+  const key=localStorage.getItem("pollKey"),msgs=[{role:"system",content:SYS},...hist.slice(-8)];
+  const signal=AbortSignal.timeout(30000);
+  const r=key
+    ?await fetch("https://gen.pollinations.ai/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:"openai/gpt-5.4-nano",messages:msgs})})
+    :await fetch("https://text.pollinations.ai/"+encodeURIComponent(msgs.map(m=>m.role+": "+m.content).join("\n").slice(-1500)+"\nassistant:"),{signal});
+  if(!r.ok)throw Error("HTTP "+r.status);
+  const out=key?(await r.json()).choices[0].message.content:await r.text();
+  if(!out?.trim())throw Error("jawaban kosong");
+  return out.trim();
+}
+async function reply(t){
+  const say=text=>botSay({name:"SendyBot",text});
+  if(t==="/key"){
+    const k=prompt("Tempel API key Pollinations milikmu (kosongkan untuk menghapus):");
+    if(k===null)return;
+    k.trim()?localStorage.setItem("pollKey",k.trim()):localStorage.removeItem("pollKey");
+    return say(k.trim()?"Key disimpan di perangkat ini.":"Key dihapus.");
+  }
+  if(t==="/salam")return say("Wa’alaikumussalam warahmatullah.");
+  if(t==="/doa")return say("Rabbi zidni ‘ilma — Ya Tuhanku, tambahkanlah ilmuku. (QS Thaha: 114)");
+  if(t==="/waktu")return say("Sekarang "+time(Date.now()));
+  if(t==="/bantuan")return say("Tanya apa saja, atau pakai /salam, /doa, /waktu, /key.");
+  hist.push({role:"user",content:t});
+  const wait=say("sedang mengetik…");
+  try{const out=await askAI();hist.push({role:"assistant",content:out});wait.remove();if(room==="bot")say(out)}
+  catch(e){wait.remove();if(room==="bot")say("AI belum bisa dihubungi ("+e.message+"). Ketik /key untuk memasang API key dari enter.pollinations.ai.")}
 }
 $("bar").onsubmit=e=>{e.preventDefault();const t=$("text").value.trim();if(!t)return;$("text").value="";if(room==="bot"){botSay({text:t},true);reply(t)}else send(t)};
 $("att").onclick=()=>{const r=room;if(r!=="bot")pick(u=>room===r&&send("",u))};
