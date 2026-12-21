@@ -54,7 +54,7 @@ img,video{max-width:100%;border-radius:12px;display:block}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 const main=firebase.initializeApp({apiKey:"AIzaSyBL8MKPahsWBpVwIbXcHY5bLWlfKMlQzDg",authDomain:"tebakkata-6faba.firebaseapp.com",databaseURL:"https://tebakkata-6faba-default-rtdb.firebaseio.com",projectId:"tebakkata-6faba",appId:"1:497076890001:web:0f335faf6d54b828151230"});
-const acc=firebase.initializeApp({apiKey:"AIzaSyDB_ayhOCMG-puycVH_9UCAb0OdpcIvFiw",authDomain:"sendymanga-4419f.firebaseapp.com",databaseURL:"https://sendymanga-4419f-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"sendymanga-4419f",appId:"1:27391753411:web:69306d439d2348c9593676"},"auth");
+const acc=firebase.initializeApp({apiKey:"AIzaSyDB_ayhOCMG-puycVH_9UCAb0OdpcIvFiw",authDomain:"sendymanga-4419f.firebaseapp.com",projectId:"sendymanga-4419f",appId:"1:27391753411:web:69306d439d2348c9593676"},"auth");
 const A=acc.auth(),B=main.auth(),R=main.database().ref("sh");
 const $=id=>document.getElementById(id);
 function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(Boolean));return e}
@@ -84,7 +84,7 @@ function login(reg=false){
       const m=mail.value.trim(),p=pw.value;pendingName=reg?name.value.trim():"";
       if(reg){await A.createUserWithEmailAndPassword(m,p);await A.currentUser.updateProfile({displayName:pendingName})}
       else await A.signInWithEmailAndPassword(m,p);
-      await connect(A.currentUser);
+      await connect(A.currentUser,p);
     }catch(x){msg.textContent=x.code==="auth/email-already-in-use"?"Email sudah terdaftar. Silakan Masuk.":ERR[x.code]||x.message;ok.disabled=false;ok.textContent=reg?"Daftar":"Masuk"}
     busy=false;
   };
@@ -92,20 +92,19 @@ function login(reg=false){
     el("h2",{textContent:reg?"REGISTER":"LOGIN"}),el("p",{textContent:reg?"Buat akun dan mulai terhubung.":"Selamat datang kembali."}),reg?name:null,mail,pw,reg?pw2:null,ok,msg,
     btn(reg?"Sudah punya akun? Masuk":"Belum punya akun? Daftar",()=>login(!reg))));
 }
-async function connect(a){
+const techId=a=>a.uid.toLowerCase()+"@v2.sendyhost.invalid";
+async function connect(a,password){
   pendingName=pendingName||a.displayName||a.email.split("@")[0];
-  let step="sendymanga (Realtime Database)";
   try{
-    const ref=acc.database().ref("sendyhost_secret/"+a.uid);
-    let key=(await ref.get()).val();
-    if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,"0")).join("");await ref.set(key)}
-    step="tebakkata (Authentication)";
-    const id=a.uid.toLowerCase()+"@sendyhost.invalid";
-    try{await B.signInWithEmailAndPassword(id,key)}catch(x){await B.createUserWithEmailAndPassword(id,key)}
+    if(password){
+      const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("sendyhost|"+a.uid+"|"+password));
+      const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+      try{await B.signInWithEmailAndPassword(techId(a),key)}catch(x){await B.createUserWithEmailAndPassword(techId(a),key)}
+    }
     await start(B.currentUser);
   }catch(x){
     uid=a.uid;me={name:pendingName,user:"belum_tersambung",about:""};
-    notice="Akun berhasil masuk, tetapi data belum tersambung di "+step+": "+(ERR[x.code]||x.message);
+    notice="Database tebakkata belum tersambung: "+(ERR[x.code]||x.message);
     show("home");
   }
 }
@@ -135,19 +134,33 @@ function action(label,f){$("act").hidden=false;$("act").textContent=label;$("act
 async function home(){
   const tile=(icon,label,f)=>el("button",{className:"tile",onclick:f},el("span",{textContent:icon}),el("b",{textContent:label}));
   screen("⚡ SendyHost",el("div",{className:"hero"},el("h2",{textContent:"Halo, "+me.name}),el("p",{textContent:"@"+me.user+" · "+(me.about||"")}),notice?el("p",{textContent:"⚠️ "+notice,style:"color:#ffd166"}):null),
-    el("div",{className:"grid"},tile("💬","CHAT",()=>show("chat")),tile("👥","GROUP CHAT",()=>show("group")),tile("⭕","STATUS",()=>show("status")),tile("📸","SGRAMS",()=>show("feed")),tile("🎬","SVIDEOS",()=>show("video")),tile("🤖","SENDYBOT",bot),tile("👤","PROFILE",()=>show("profile"))));
+    el("div",{className:"grid"},tile("💬","CHAT",()=>show("chat")),tile("👥","GROUP CHAT",()=>show("group")),tile("⭕","STATUS",()=>show("status")),tile("📸","SGRAMS",()=>show("feed")),tile("🎬","SVIDEOS",()=>show("video")),tile("🤖","SENDYBOT",bot),tile("🌐","PENGGUNA",()=>people().catch(fail)),tile("👤","PROFILE",()=>show("profile"))));
+}
+async function people(){
+  const all=Object.entries(await get("users")||{}).filter(([id])=>id!==uid);
+  const list=el("div");screen("🌐 Pengguna",list);$("back").hidden=false;$("nav").hidden=true;tab="home";
+  list.replaceChildren(...all.map(([id,u])=>row(u.name,"@"+u.user,u.photo,()=>viewUser(id,u))));
+}
+function viewUser(id,u){
+  const big=av(u.name,u.photo);big.style.cssText+=";width:180px;height:180px;font-size:60px;justify-self:center";
+  screen(u.name,el("div",{className:"form"},big,el("h2",{textContent:u.name}),el("p",{textContent:"@"+u.user}),el("p",{textContent:u.about||""}),
+    btn("💬 Kirim pesan",()=>startChat(id).catch(fail),"gold")));
+  $("back").hidden=false;$("nav").hidden=true;tab="home";
+}
+async function startChat(other){
+  const rid="p_"+[uid,other].sort().join("_");
+  await R.child("rooms/"+rid+"/members").update({[uid]:true,[other]:true});
+  await R.child("userRooms").update({[uid+"/"+rid]:true,[other+"/"+rid]:true});
+  openRoom(rid,(await get("users/"+other)).name);
 }
 async function chats(onlyGroup){
   const list=el("div");
-  screen(onlyGroup?"👥 Group Chat":"💬 Chat",onlyGroup?btn("＋ Buat grup",newGroup,"gold"):row("SendyBot","Bot · online","",bot),list);
+  screen(onlyGroup?"👥 Group Chat":"💬 Chat",onlyGroup?btn("＋ Buat grup",newGroup,"gold"):row(botName(),"Bot · online","",bot),list);
   if(!onlyGroup)action("＋ Kontak",async()=>{
     const h=prompt("Username teman:");if(!h)return;
     const other=await get("usernames/"+h.trim().toLowerCase().replace(/[.#$\[\]\/@]/g,""));
     if(!other||other===uid)return fail("Pengguna tidak ditemukan.");
-    const rid="p_"+[uid,other].sort().join("_");
-    await R.child("rooms/"+rid+"/members").update({[uid]:true,[other]:true});
-    await R.child("userRooms").update({[uid+"/"+rid]:true,[other+"/"+rid]:true});
-    openRoom(rid,(await get("users/"+other)).name);
+    await startChat(other);
   });
   let run=0;
   watch(R.child("userRooms/"+uid),async s=>{
@@ -185,40 +198,39 @@ function openRoom(rid,name){
 }
 const send=(text,img="")=>R.child("messages/"+room).push({from:uid,name:me.name,text,img,at:Date.now()}).catch(fail);
 function bot(){
-  chatScreen("🤖 SendyBot");room="bot";
-  botSay({name:"SendyBot",text:"Halo! Pilih perintah di bawah atau ketik sendiri."});
-  $("view").prepend(el("div",{className:"cmd"},...["/salam","/doa","/waktu","/bantuan","/key"].map(c=>btn(c,()=>{botSay({text:c},true);reply(c)}))));
+  chatScreen("🤖 "+botName());room="bot";
+  botSay({name:botName(),text:"Halo! Pilih perintah di bawah atau ketik sendiri."});
+  $("view").prepend(el("div",{className:"cmd"},...["/salam","/doa","/waktu","/bantuan","/nama"].map(c=>btn(c,()=>{botSay({text:c},true);reply(c)}))));
 }
 function botSay(m,mine){const e=bubble({...m,at:Date.now()},mine);$("view").append(e);$("view").scrollTop=$("view").scrollHeight;return e}
 const hist=[];
 const SYS="Kamu SendyBot, asisten ramah di aplikasi SendyHost. Jawab singkat dalam bahasa Indonesia.";
 async function askAI(){
-  const key=localStorage.getItem("pollKey"),msgs=[{role:"system",content:SYS},...hist.slice(-8)];
-  const signal=AbortSignal.timeout(30000);
-  const r=key
-    ?await fetch("https://gen.pollinations.ai/v1/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:"openai/gpt-5.4-nano",messages:msgs})})
-    :await fetch("https://text.pollinations.ai/"+encodeURIComponent(msgs.map(m=>m.role+": "+m.content).join("\n").slice(-1500)+"\nassistant:"),{signal});
+  const msgs=[{role:"system",content:SYS+" Nama aslimu SendyBot."+(me.botName?" Pengguna memanggilmu "+me.botName+".":"")},...hist.slice(-8)];
+  const r=await fetch("https://text.pollinations.ai/"+encodeURIComponent(msgs.map(m=>m.role+": "+m.content).join("\n").slice(-1500)+"\nassistant:"),{signal:AbortSignal.timeout(20000)});
   if(!r.ok)throw Error("HTTP "+r.status);
-  const out=key?(await r.json()).choices[0].message.content:await r.text();
-  if(!out?.trim())throw Error("jawaban kosong");
-  return out.trim();
+  const out=(await r.text()).trim();
+  if(!out||out.startsWith("<")||out.startsWith("{"))throw Error("jawaban tidak valid");
+  return out;
 }
+const botName=()=>me.botName?me.botName+" (SendyBot)":"SendyBot";
 async function reply(t){
-  const say=text=>botSay({name:"SendyBot",text});
-  if(t==="/key"){
-    const k=prompt("Tempel API key Pollinations milikmu (kosongkan untuk menghapus):");
-    if(k===null)return;
-    k.trim()?localStorage.setItem("pollKey",k.trim()):localStorage.removeItem("pollKey");
-    return say(k.trim()?"Key disimpan di perangkat ini.":"Key dihapus.");
+  const say=text=>botSay({name:botName(),text});
+  if(t==="/nama"){
+    const n=prompt("Nama panggilan untuk SendyBot (kosongkan untuk nama asli):",me.botName||"");
+    if(n===null)return;
+    const botNameNew=n.trim().slice(0,20);
+    try{await R.child("users/"+uid).update({botName:botNameNew});me.botName=botNameNew;bot()}catch(e){fail(e)}
+    return;
   }
   if(t==="/salam")return say("Wa’alaikumussalam warahmatullah.");
   if(t==="/doa")return say("Rabbi zidni ‘ilma — Ya Tuhanku, tambahkanlah ilmuku. (QS Thaha: 114)");
   if(t==="/waktu")return say("Sekarang "+time(Date.now()));
-  if(t==="/bantuan")return say("Tanya apa saja, atau pakai /salam, /doa, /waktu, /key.");
+  if(t==="/bantuan")return say("Tanya apa saja, atau pakai /salam, /doa, /waktu, /nama.");
   hist.push({role:"user",content:t});
   const wait=say("sedang mengetik…");
   try{const out=await askAI();hist.push({role:"assistant",content:out});wait.remove();if(room==="bot")say(out)}
-  catch(e){wait.remove();if(room==="bot")say("AI belum bisa dihubungi ("+e.message+"). Ketik /key untuk memasang API key dari enter.pollinations.ai.")}
+  catch(e){wait.remove();if(room==="bot")say("(Mode offline) AI online sedang tidak tersedia. Saya masih bisa: /salam, /doa, /waktu, /nama.")}
 }
 $("bar").onsubmit=e=>{e.preventDefault();const t=$("text").value.trim();if(!t)return;$("text").value="";if(room==="bot"){botSay({text:t},true);reply(t)}else send(t)};
 $("att").onclick=()=>{const r=room;if(r!=="bot")pick(u=>room===r&&send("",u))};
@@ -254,7 +266,8 @@ async function profile(){
     btn("Simpan",()=>save({name:n.value.trim()||me.name,about:a.value.trim()}),"gold"),
     btn("Keluar",async()=>{await A.signOut();await B.signOut();location.reload()})));
 }
-const stop=A.onAuthStateChanged(u=>{stop();if(!busy)(u?connect(u):Promise.resolve(login())).catch(fail)});
+const first=x=>new Promise(r=>{const stop=x.onAuthStateChanged(u=>{setTimeout(()=>stop());r(u)})});
+Promise.all([first(A),first(B)]).then(([a,b])=>{if(busy)return;if(a&&b&&b.email===techId(a))return connect(a);login()}).catch(fail);
 </script>
 </body>
 </html>
