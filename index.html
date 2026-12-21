@@ -54,7 +54,7 @@ img,video{max-width:100%;border-radius:12px;display:block}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 const main=firebase.initializeApp({apiKey:"AIzaSyBL8MKPahsWBpVwIbXcHY5bLWlfKMlQzDg",authDomain:"tebakkata-6faba.firebaseapp.com",databaseURL:"https://tebakkata-6faba-default-rtdb.firebaseio.com",projectId:"tebakkata-6faba",appId:"1:497076890001:web:0f335faf6d54b828151230"});
-const acc=firebase.initializeApp({apiKey:"AIzaSyDB_ayhOCMG-puycVH_9UCAb0OdpcIvFiw",authDomain:"sendymanga-4419f.firebaseapp.com",projectId:"sendymanga-4419f",appId:"1:27391753411:web:69306d439d2348c9593676"},"auth");
+const acc=firebase.initializeApp({apiKey:"AIzaSyDB_ayhOCMG-puycVH_9UCAb0OdpcIvFiw",authDomain:"sendymanga-4419f.firebaseapp.com",databaseURL:"https://sendymanga-4419f-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"sendymanga-4419f",appId:"1:27391753411:web:69306d439d2348c9593676"},"auth");
 const A=acc.auth(),B=main.auth(),R=main.database().ref("sh");
 const $=id=>document.getElementById(id);
 function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(Boolean));return e}
@@ -80,23 +80,37 @@ function login(reg=false){
     e.preventDefault();msg.textContent="";
     if(reg&&pw.value!==pw2.value)return msg.textContent="Kata sandi tidak sama.";
     busy=true;ok.disabled=true;ok.textContent="Memproses…";
-    let step="sendymanga";
     try{
       const m=mail.value.trim(),p=pw.value;pendingName=reg?name.value.trim():"";
-      if(reg){try{await A.createUserWithEmailAndPassword(m,p)}catch(x){if(x.code!=="auth/email-already-in-use")throw x;await A.signInWithEmailAndPassword(m,p)}}
+      if(reg){await A.createUserWithEmailAndPassword(m,p);await A.currentUser.updateProfile({displayName:pendingName})}
       else await A.signInWithEmailAndPassword(m,p);
-      step="tebakkata";
-      try{await B.signInWithEmailAndPassword(m,p)}catch(x){await B.createUserWithEmailAndPassword(m,p)}
-      await start(B.currentUser);
-    }catch(x){msg.textContent=(ERR[x.code]||x.message)+" (proyek "+step+")";ok.disabled=false;ok.textContent=reg?"Daftar":"Masuk"}
+      await connect(A.currentUser);
+    }catch(x){msg.textContent=x.code==="auth/email-already-in-use"?"Email sudah terdaftar. Silakan Masuk.":ERR[x.code]||x.message;ok.disabled=false;ok.textContent=reg?"Daftar":"Masuk"}
     busy=false;
   };
   screen("⚡ SendyHost",el("form",{className:"form",onsubmit:submit},
     el("h2",{textContent:reg?"REGISTER":"LOGIN"}),el("p",{textContent:reg?"Buat akun dan mulai terhubung.":"Selamat datang kembali."}),reg?name:null,mail,pw,reg?pw2:null,ok,msg,
     btn(reg?"Sudah punya akun? Masuk":"Belum punya akun? Daftar",()=>login(!reg))));
 }
+async function connect(a){
+  pendingName=pendingName||a.displayName||a.email.split("@")[0];
+  let step="sendymanga (Realtime Database)";
+  try{
+    const ref=acc.database().ref("sendyhost_secret/"+a.uid);
+    let key=(await ref.get()).val();
+    if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,"0")).join("");await ref.set(key)}
+    step="tebakkata (Authentication)";
+    const id=a.uid.toLowerCase()+"@sendyhost.invalid";
+    try{await B.signInWithEmailAndPassword(id,key)}catch(x){await B.createUserWithEmailAndPassword(id,key)}
+    await start(B.currentUser);
+  }catch(x){
+    uid=a.uid;me={name:pendingName,user:"belum_tersambung",about:""};
+    notice="Akun berhasil masuk, tetapi data belum tersambung di "+step+": "+(ERR[x.code]||x.message);
+    show("home");
+  }
+}
 async function makeProfile(u){
-  const base=u.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,12)||"user";
+  const base=A.currentUser.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,12)||"user";
   const user=base+"_"+u.uid.slice(0,5).toLowerCase();
   const p={name:pendingName||base,user,about:"Halo, saya pakai SendyHost"};
   if(await get("usernames/"+user)!==u.uid)await R.child("usernames/"+user).set(u.uid);
@@ -215,7 +229,7 @@ async function profile(){
     btn("Simpan",()=>save({name:n.value.trim()||me.name,about:a.value.trim()}),"gold"),
     btn("Keluar",async()=>{await A.signOut();await B.signOut();location.reload()})));
 }
-const stop=B.onAuthStateChanged(u=>{stop();if(!busy)start(u).catch(fail)});
+const stop=A.onAuthStateChanged(u=>{stop();if(!busy)(u?connect(u):Promise.resolve(login())).catch(fail)});
 </script>
 </body>
 </html>
