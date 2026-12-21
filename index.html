@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SendyHost</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#030705;--s:#0a120e;--t:#e8fff1;--m:#83ab93;--a:#2bff88;--l:#174a30;--glow:0 0 14px #2bff8866;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:500 17px Rajdhani,system-ui,sans-serif;background:radial-gradient(circle at 50% -10%,#0d3a22,var(--bg) 55%);color:var(--t);display:flex;flex-direction:column;max-width:600px;margin:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
+h1,h2,.tile b{font-family:Orbitron,sans-serif;letter-spacing:1px}
+button,input{font:inherit;color:inherit}
+button{border:1px solid var(--l);background:var(--s);border-radius:14px;padding:9px 14px;cursor:pointer;transition:box-shadow .2s}
+button:hover,button:focus-visible,input:focus{box-shadow:var(--glow);border-color:var(--a);outline:0}
+input{width:100%;padding:12px 16px;border-radius:14px;border:1px solid var(--l);background:#050b08}
+.gold{background:linear-gradient(90deg,#2bff88,#00c46a);color:#02130a;font-weight:700;box-shadow:var(--glow)}
+header{display:flex;gap:8px;align-items:center;padding:12px;background:#050b08;border-bottom:1px solid var(--l);box-shadow:0 2px 18px #2bff8833;color:var(--a);text-shadow:var(--glow)}
+header h1{flex:1;font-size:18px}
+#view{flex:1;overflow-y:auto;min-height:0}
+.form{margin:24px 16px;padding:24px;display:grid;gap:12px;text-align:center;border:1px solid var(--l);border-radius:22px;background:#0a120ecc;box-shadow:var(--glow)}
+.form h2{color:var(--a);text-shadow:var(--glow)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px}
+.tile{display:grid;gap:4px;padding:18px 8px;font-size:30px}
+.tile b{font-size:13px;color:var(--a)}
+.hero{padding:18px 16px 0}
+.row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #174a3066;border-radius:0;padding:11px 14px}
+.row small{display:block;color:var(--m)}
+.av{width:48px;height:48px;flex:none;border-radius:50%;background:#0c3b24 center/cover;color:var(--a);display:grid;place-items:center;font-weight:700;border:2px solid var(--a);box-shadow:var(--glow)}
+nav{display:flex;background:#050b08;border-top:1px solid var(--l)}
+nav button{flex:1;min-width:0;padding:7px 0;font-size:12px;border:0;background:none;color:var(--m)}
+nav .on{color:var(--a);text-shadow:var(--glow);box-shadow:inset 0 2px var(--a)}
+.msg{width:fit-content;max-width:80%;margin:7px 10px;padding:8px 12px;border-radius:4px 16px 16px 16px;background:var(--s);border:1px solid var(--l);overflow-wrap:anywhere}
+.me{margin-left:auto;border-radius:16px 4px 16px 16px;background:#0b3a22;border-color:#2bff8888;box-shadow:0 0 10px #2bff8833}
+.msg small{display:block;color:var(--m);font-size:12px}
+.msg b{color:var(--a)}
+img,video{max-width:100%;border-radius:12px;display:block}
+#bar{display:flex;gap:6px;padding:8px}
+.cmd{display:flex;flex-wrap:wrap;gap:6px;padding:8px}
+.card{background:var(--s);border:1px solid var(--l);margin:12px;padding:14px;border-radius:18px;display:grid;gap:8px;overflow-wrap:anywhere;box-shadow:0 0 16px #2bff881f}
+.reels{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;background:#000}
+.reel{height:100%;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:10px}
+.reel video{max-height:75%;width:100%;box-shadow:var(--glow)}
+</style>
+</head>
+<body>
+<header><button id="back" hidden>‹</button><h1 id="title">⚡ SendyHost</h1><button id="act" hidden>＋</button></header>
+<main id="view"><p class="form">Memuat…</p></main>
+<form id="bar" hidden><button type="button" id="att" aria-label="Foto">📎</button><input id="text" placeholder="Tulis pesan baik…" autocomplete="off" maxlength="2000"><button class="gold">➤</button></form>
+<nav id="nav" hidden></nav>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const main=firebase.initializeApp({apiKey:"AIzaSyBL8MKPahsWBpVwIbXcHY5bLWlfKMlQzDg",authDomain:"tebakkata-6faba.firebaseapp.com",databaseURL:"https://tebakkata-6faba-default-rtdb.firebaseio.com",projectId:"tebakkata-6faba",appId:"1:497076890001:web:0f335faf6d54b828151230"});
+const acc=firebase.initializeApp({apiKey:"AIzaSyDB_ayhOCMG-puycVH_9UCAb0OdpcIvFiw",authDomain:"sendymanga-4419f.firebaseapp.com",projectId:"sendymanga-4419f",appId:"1:27391753411:web:69306d439d2348c9593676"},"auth");
+const A=acc.auth(),B=main.auth(),R=main.database().ref("sh");
+const $=id=>document.getElementById(id);
+function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(Boolean));return e}
+const btn=(t,f,c="")=>el("button",{type:"button",textContent:t,onclick:f,className:c});
+const get=async p=>(await R.child(p).get()).val();
+const fail=e=>alert(e.message||e);
+let uid,me,room,offs=[],tab="chat",busy=false;
+const watch=(q,f)=>{q.on("value",f,fail);offs.push(()=>q.off("value",f))};
+const time=t=>new Date(t).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const av=(n,p)=>{const e=el("span",{className:"av",textContent:p?"":(n||"?")[0].toUpperCase()});if(p?.startsWith("data:image/"))e.style.backgroundImage=`url("${p}")`;return e};
+const row=(n,sub,p,f)=>el("button",{className:"row",onclick:f},av(n,p),el("span",{},el("b",{textContent:n}),el("small",{textContent:sub})));
+const pic=src=>src?.startsWith("data:image/")?el("img",{src,alt:"Foto"}):null;
+function pick(done){const f=el("input",{type:"file",accept:"image/*"});f.onchange=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,720/Math.max(i.width,i.height)),c=el("canvas",{width:i.width*k,height:i.height*k});c.getContext("2d").drawImage(i,0,0,c.width,c.height);done(c.toDataURL("image/jpeg",.65))};i.src=URL.createObjectURL(f.files[0])};f.click()}
+function screen(title,...nodes){offs.forEach(f=>f());offs=[];$("title").textContent=title;$("view").replaceChildren(...nodes);$("bar").hidden=$("back").hidden=$("act").hidden=true}
+
+let pendingName="",notice="";
+const ERR={"auth/email-already-in-use":"Email sudah terdaftar dengan kata sandi lain.","auth/invalid-credential":"Email atau kata sandi salah.","auth/wrong-password":"Email atau kata sandi salah.","auth/user-not-found":"Akun belum terdaftar.","auth/invalid-email":"Format email salah.","auth/weak-password":"Kata sandi minimal 6 karakter.","auth/operation-not-allowed":"Aktifkan Email/Password di Authentication pada kedua proyek Firebase.","auth/network-request-failed":"Tidak ada koneksi ke Firebase.","auth/too-many-requests":"Terlalu banyak percobaan. Coba lagi nanti."};
+function login(reg=false){
+  $("nav").hidden=true;
+  const name=el("input",{placeholder:"Nama kamu",required:true,maxLength:30}),mail=el("input",{type:"email",placeholder:"Email",required:true}),pw=el("input",{type:"password",placeholder:"Kata sandi (min. 6)",required:true,minLength:6}),pw2=el("input",{type:"password",placeholder:"Ulangi kata sandi",required:true});
+  const msg=el("p",{role:"alert",style:"color:#ff8a8a"}),ok=el("button",{className:"gold",textContent:reg?"Daftar":"Masuk"});
+  const submit=async e=>{
+    e.preventDefault();msg.textContent="";
+    if(reg&&pw.value!==pw2.value)return msg.textContent="Kata sandi tidak sama.";
+    busy=true;ok.disabled=true;ok.textContent="Memproses…";
+    let step="sendymanga";
+    try{
+      const m=mail.value.trim(),p=pw.value;pendingName=reg?name.value.trim():"";
+      if(reg){try{await A.createUserWithEmailAndPassword(m,p)}catch(x){if(x.code!=="auth/email-already-in-use")throw x;await A.signInWithEmailAndPassword(m,p)}}
+      else await A.signInWithEmailAndPassword(m,p);
+      step="tebakkata";
+      try{await B.signInWithEmailAndPassword(m,p)}catch(x){await B.createUserWithEmailAndPassword(m,p)}
+      await start(B.currentUser);
+    }catch(x){msg.textContent=(ERR[x.code]||x.message)+" (proyek "+step+")";ok.disabled=false;ok.textContent=reg?"Daftar":"Masuk"}
+    busy=false;
+  };
+  screen("⚡ SendyHost",el("form",{className:"form",onsubmit:submit},
+    el("h2",{textContent:reg?"REGISTER":"LOGIN"}),el("p",{textContent:reg?"Buat akun dan mulai terhubung.":"Selamat datang kembali."}),reg?name:null,mail,pw,reg?pw2:null,ok,msg,
+    btn(reg?"Sudah punya akun? Masuk":"Belum punya akun? Daftar",()=>login(!reg))));
+}
+async function makeProfile(u){
+  const base=u.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,12)||"user";
+  const user=base+"_"+u.uid.slice(0,5).toLowerCase();
+  const p={name:pendingName||base,user,about:"Halo, saya pakai SendyHost"};
+  if(await get("usernames/"+user)!==u.uid)await R.child("usernames/"+user).set(u.uid);
+  await R.child("users/"+u.uid).set(p);
+  return p;
+}
+async function start(u){
+  if(!u)return login();
+  uid=u.uid;notice="";
+  try{me=await get("users/"+uid)||await makeProfile(u)}
+  catch(x){me={name:pendingName||u.email.split("@")[0],user:"belum_tersimpan",about:""};notice="Database belum bisa diakses ("+x.message+"). Pasang database.rules.json di proyek tebakkata-6faba, lalu muat ulang."}
+  show("home");
+}
+function show(t){
+  tab=t;room=null;$("nav").hidden=false;
+  [...$("nav").children].forEach(b=>b.className=b.dataset.t===t?"on":"");
+  ({home,group:()=>chats(true),chat:()=>chats(),status,feed,video,profile})[t]().catch?.(fail);
+}
+[["home","⚡ Home"],["chat","💬 Chat"],["status","⭕ Status"],["feed","📸 SGrams"],["video","🎬 SVideos"],["profile","👤 Profil"]].forEach(([k,t])=>{const b=btn(t,()=>show(k));b.dataset.t=k;$("nav").append(b)});
+function action(label,f){$("act").hidden=false;$("act").textContent=label;$("act").onclick=()=>Promise.resolve(f()).catch(fail)}
+
+async function home(){
+  const tile=(icon,label,f)=>el("button",{className:"tile",onclick:f},el("span",{textContent:icon}),el("b",{textContent:label}));
+  screen("⚡ SendyHost",el("div",{className:"hero"},el("h2",{textContent:"Halo, "+me.name}),el("p",{textContent:"@"+me.user+" · "+(me.about||"")}),notice?el("p",{textContent:"⚠️ "+notice,style:"color:#ffd166"}):null),
+    el("div",{className:"grid"},tile("💬","CHAT",()=>show("chat")),tile("👥","GROUP CHAT",()=>show("group")),tile("⭕","STATUS",()=>show("status")),tile("📸","SGRAMS",()=>show("feed")),tile("🎬","SVIDEOS",()=>show("video")),tile("🤖","SENDYBOT",bot),tile("👤","PROFILE",()=>show("profile"))));
+}
+async function chats(onlyGroup){
+  const list=el("div");
+  screen(onlyGroup?"👥 Group Chat":"💬 Chat",onlyGroup?btn("＋ Buat grup",newGroup,"gold"):row("SendyBot","Bot · online","",bot),list);
+  if(!onlyGroup)action("＋ Kontak",async()=>{
+    const h=prompt("Username teman:");if(!h)return;
+    const other=await get("usernames/"+h.trim().toLowerCase().replace(/[.#$\[\]\/@]/g,""));
+    if(!other||other===uid)return fail("Pengguna tidak ditemukan.");
+    const rid="p_"+[uid,other].sort().join("_");
+    await R.child("rooms/"+rid+"/members").update({[uid]:true,[other]:true});
+    await R.child("userRooms").update({[uid+"/"+rid]:true,[other+"/"+rid]:true});
+    openRoom(rid,(await get("users/"+other)).name);
+  });
+  let run=0;
+  watch(R.child("userRooms/"+uid),async s=>{
+    const n=++run,rows=await Promise.all(Object.keys(s.val()||{}).map(async rid=>{
+      const r=await get("rooms/"+rid);if(!r||(onlyGroup&&!r.name))return null;
+      const other=Object.keys(r.members).find(k=>k!==uid),u=r.name?null:await get("users/"+other);
+      const name=r.name||u?.name||"Pengguna";
+      return row(name,r.name?"Grup":"@"+u?.user+" · "+(u?.about||""),u?.photo,()=>openRoom(rid,name));
+    }));
+    if(n===run)list.replaceChildren(...rows.filter(Boolean));
+  });
+}
+async function newGroup(){
+  const name=prompt("Nama grup:")?.trim();if(!name)return;
+  const names=(prompt("Username anggota, pisahkan dengan koma:")||"").split(",").map(x=>x.trim().toLowerCase()).filter(x=>/^[a-z0-9_]+$/.test(x));
+  try{
+    const members={[uid]:true};
+    for(const h of names){const id=await get("usernames/"+h);if(id)members[id]=true}
+    const ref=R.child("rooms").push();await ref.set({name:name.slice(0,40),members});
+    await R.child("userRooms").update(Object.fromEntries(Object.keys(members).map(m=>[m+"/"+ref.key,true])));
+    openRoom(ref.key,name);
+  }catch(e){fail(e)}
+}
+function bubble(m,mine,del){
+  return el("div",{className:"msg"+(mine?" me":""),ondblclick:del},el("b",{textContent:mine?"":m.name}),pic(m.img),el("div",{textContent:m.text||""}),el("small",{textContent:time(m.at)}));
+}
+function chatScreen(title){screen(title);$("nav").hidden=true;$("bar").hidden=$("back").hidden=false}
+function openRoom(rid,name){
+  chatScreen(name);room=rid;
+  watch(R.child("messages/"+rid).limitToLast(60),s=>{
+    const v=$("view");
+    v.replaceChildren(...Object.entries(s.val()||{}).map(([k,m])=>bubble(m,m.from===uid,m.from===uid?()=>confirm("Hapus pesan ini?")&&R.child("messages/"+rid+"/"+k).remove().catch(fail):null)));
+    v.scrollTop=v.scrollHeight;
+  });
+}
+const send=(text,img="")=>R.child("messages/"+room).push({from:uid,name:me.name,text,img,at:Date.now()}).catch(fail);
+function bot(){
+  chatScreen("🤖 SendyBot");room="bot";
+  botSay({name:"SendyBot",text:"Halo! Pilih perintah di bawah atau ketik sendiri."});
+  $("view").prepend(el("div",{className:"cmd"},...["/salam","/doa","/waktu","/bantuan"].map(c=>btn(c,()=>{botSay({text:c},true);reply(c)}))));
+}
+function botSay(m,mine){$("view").append(bubble({...m,at:Date.now()},mine));$("view").scrollTop=$("view").scrollHeight}
+function reply(t){
+  t=t.toLowerCase();
+  const text=t.includes("salam")?"Wa’alaikumussalam warahmatullah.":t.includes("doa")?"Rabbi zidni ‘ilma — Ya Tuhanku, tambahkanlah ilmuku. (QS Thaha: 114)":t.includes("waktu")?"Sekarang "+time(Date.now()):"Perintah yang saya pahami: salam, doa, waktu.";
+  botSay({name:"SendyBot",text});
+}
+$("bar").onsubmit=e=>{e.preventDefault();const t=$("text").value.trim();if(!t)return;$("text").value="";if(room==="bot"){botSay({text:t},true);reply(t)}else send(t)};
+$("att").onclick=()=>{const r=room;if(r!=="bot")pick(u=>room===r&&send("",u))};
+$("back").onclick=()=>show(tab);
+
+async function status(){
+  const list=el("div");screen("⭕ Status",list);
+  action("＋ Status",()=>{const text=prompt("Tulis status:")?.trim();if(text)return R.child("status/"+uid).set({name:me.name,text:text.slice(0,200),at:Date.now()})});
+  watch(R.child("status"),s=>list.replaceChildren(...Object.values(s.val()||{}).filter(x=>Date.now()-x.at<864e5).sort((a,b)=>b.at-a.at).map(x=>el("div",{className:"card"},el("b",{textContent:x.name}),el("div",{textContent:x.text}),el("small",{textContent:time(x.at)})))));
+}
+const newPost=(extra)=>R.child("posts").push({uid,name:me.name,at:Date.now(),...extra});
+function post([id,p],cls){
+  const liked=p.likes?.[uid],like=R.child("posts/"+id+"/likes/"+uid);
+  return el("div",{className:cls},el("b",{textContent:p.name}),pic(p.img),p.video?.startsWith("https://")?el("video",{src:p.video,controls:true,loop:true,playsInline:true,preload:"metadata"}):null,el("div",{textContent:p.text||""}),
+    btn((liked?"❤️ ":"🤍 ")+Object.keys(p.likes||{}).length,()=>(liked?like.remove():like.set(true)).catch(fail)),
+    p.uid===uid?btn("Hapus",()=>confirm("Hapus postingan?")&&R.child("posts/"+id).remove().catch(fail)):null);
+}
+const posts=f=>watch(R.child("posts").limitToLast(30),s=>f(Object.entries(s.val()||{}).reverse()));
+async function feed(){
+  const list=el("div");screen("📸 SGrams",btn("📷 Posting foto",()=>pick(img=>newPost({img,text:(prompt("Keterangan:")||"").slice(0,300)}).catch(fail))),list);
+  posts(all=>list.replaceChildren(...all.filter(x=>!x[1].video).map(x=>post(x,"card"))));
+}
+async function video(){
+  const list=el("div",{className:"reels"});screen("🎬 SVideos",list);
+  action("＋ Video",()=>{const url=prompt("Tautan video .mp4 (https):")?.trim();if(url?.startsWith("https://"))return newPost({video:url,text:(prompt("Keterangan:")||"").slice(0,300)})});
+  posts(all=>{const top=list.scrollTop;list.replaceChildren(...all.filter(x=>x[1].video).map(x=>post(x,"reel")));list.scrollTop=top});
+}
+async function profile(){
+  const field=(k,label,max)=>el("input",{value:me[k]||"",placeholder:label,maxLength:max,id:"f_"+k});
+  const save=data=>R.child("users/"+uid).update(data).then(()=>{Object.assign(me,data);show("profile")}).catch(fail);
+  const n=field("name","Nama",30),a=field("about","Info",100);
+  screen("👤 Profil",el("div",{className:"form"},el("div",{style:"justify-self:center"},av(me.name,me.photo)),el("b",{textContent:"@"+me.user}),btn("Ganti foto",()=>pick(photo=>save({photo}))),n,a,
+    btn("Simpan",()=>save({name:n.value.trim()||me.name,about:a.value.trim()}),"gold"),
+    btn("Keluar",async()=>{await A.signOut();await B.signOut();location.reload()})));
+}
+const stop=B.onAuthStateChanged(u=>{stop();if(!busy)start(u).catch(fail)});
+</script>
+</body>
+</html>
