@@ -103,15 +103,18 @@ async function connect(a,password){
     }
     await start(B.currentUser);
   }catch(x){
-    uid=a.uid;me={name:pendingName,user:"belum_tersambung",about:""};
+    uid=a.uid;me={name:pendingName,user:userName(),about:""};
     notice="Database tebakkata belum tersambung: "+(ERR[x.code]||x.message);
     show("home");
   }
 }
+function userName(){
+  const a=A.currentUser;
+  return (a.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,12)||"user")+"_"+a.uid.slice(0,5).toLowerCase();
+}
 async function makeProfile(u){
-  const base=A.currentUser.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,12)||"user";
-  const user=base+"_"+u.uid.slice(0,5).toLowerCase();
-  const p={name:pendingName||base,user,about:"Halo, saya pakai SendyHost"};
+  const user=userName();
+  const p={name:pendingName||user,user,about:"Halo, saya pakai SendyHost"};
   if(await get("usernames/"+user)!==u.uid)await R.child("usernames/"+user).set(u.uid);
   await R.child("users/"+u.uid).set(p);
   return p;
@@ -120,7 +123,7 @@ async function start(u){
   if(!u)return login();
   uid=u.uid;notice="";
   try{me=await get("users/"+uid)||await makeProfile(u)}
-  catch(x){me={name:pendingName||u.email.split("@")[0],user:"belum_tersimpan",about:""};notice="Database belum bisa diakses ("+x.message+"). Pasang database.rules.json di proyek tebakkata-6faba, lalu muat ulang."}
+  catch(x){me={name:pendingName||u.email.split("@")[0],user:userName(),about:""};notice="Database belum bisa diakses ("+x.message+"). Pasang database.rules.json di proyek tebakkata-6faba, lalu muat ulang."}
   show("home");
 }
 function show(t){
@@ -157,8 +160,10 @@ async function chats(onlyGroup){
   const list=el("div");
   screen(onlyGroup?"👥 Group Chat":"💬 Chat",onlyGroup?btn("＋ Buat grup",newGroup,"gold"):row(botName(),"Bot · online","",bot),list);
   if(!onlyGroup)action("＋ Kontak",async()=>{
-    const h=prompt("Username teman:");if(!h)return;
-    const other=await get("usernames/"+h.trim().toLowerCase().replace(/[.#$\[\]\/@]/g,""));
+    const q=prompt("Username atau ID akun teman:")?.trim().replace(/^@/,"");if(!q)return;
+    if(/[.#$\[\]\/]/.test(q))return fail("Username atau ID tidak valid.");
+    let other=await get("usernames/"+q.toLowerCase());
+    if(!other&&await get("users/"+q))other=q;
     if(!other||other===uid)return fail("Pengguna tidak ditemukan.");
     await startChat(other);
   });
@@ -242,27 +247,54 @@ async function status(){
   watch(R.child("status"),s=>list.replaceChildren(...Object.values(s.val()||{}).filter(x=>Date.now()-x.at<864e5).sort((a,b)=>b.at-a.at).map(x=>el("div",{className:"card"},el("b",{textContent:x.name}),el("div",{textContent:x.text}),el("small",{textContent:time(x.at)})))));
 }
 const newPost=(extra)=>R.child("posts").push({uid,name:me.name,at:Date.now(),...extra});
+const vcache={};
+function videoBox(id){
+  const v=el("video",{controls:true,loop:true,playsInline:true});
+  if(vcache[id]){v.src=vcache[id];return v}
+  const b=btn("▶ Putar video",async()=>{
+    b.disabled=true;b.textContent="Memuat…";
+    try{const d=(await get("videos/"+id))?.data;if(!d?.startsWith("data:video/"))throw Error("Video tidak ditemukan.");v.src=vcache[id]=d;b.replaceWith(v);v.play().catch(()=>{})}
+    catch(e){b.disabled=false;b.textContent="▶ Putar video";fail(e)}
+  });
+  return b;
+}
+function uploadVideo(){
+  const f=el("input",{type:"file",accept:"video/*"});
+  f.onchange=()=>{
+    const file=f.files[0];if(!file)return;
+    if(!file.type.startsWith("video/")||file.size>5*1024*1024)return fail("Pilih video maksimal 5 MB.");
+    const text=(prompt("Keterangan:")||"").slice(0,300),r=new FileReader();
+    r.onload=async()=>{
+      const id=R.child("posts").push().key;$("act").disabled=true;$("act").textContent="Mengunggah…";
+      try{await R.child("videos/"+id).set({uid,data:r.result});await R.child("posts/"+id).set({uid,name:me.name,at:Date.now(),text,hasVideo:true})}
+      catch(e){fail(e)}
+      $("act").disabled=false;$("act").textContent="＋ Video";
+    };
+    r.readAsDataURL(file);
+  };
+  f.click();
+}
 function post([id,p],cls){
   const liked=p.likes?.[uid],like=R.child("posts/"+id+"/likes/"+uid);
-  return el("div",{className:cls},el("b",{textContent:p.name}),pic(p.img),p.video?.startsWith("https://")?el("video",{src:p.video,controls:true,loop:true,playsInline:true,preload:"metadata"}):null,el("div",{textContent:p.text||""}),
+  return el("div",{className:cls},el("b",{textContent:p.name}),pic(p.img),p.video?.startsWith("https://")?el("video",{src:p.video,controls:true,loop:true,playsInline:true,preload:"metadata"}):null,p.hasVideo?videoBox(id):null,el("div",{textContent:p.text||""}),
     btn((liked?"❤️ ":"🤍 ")+Object.keys(p.likes||{}).length,()=>(liked?like.remove():like.set(true)).catch(fail)),
-    p.uid===uid?btn("Hapus",()=>confirm("Hapus postingan?")&&R.child("posts/"+id).remove().catch(fail)):null);
+    p.uid===uid?btn("Hapus",()=>confirm("Hapus postingan?")&&R.child("posts/"+id).remove().then(()=>p.hasVideo&&R.child("videos/"+id).remove()).catch(fail)):null);
 }
 const posts=f=>watch(R.child("posts").limitToLast(30),s=>f(Object.entries(s.val()||{}).reverse()));
 async function feed(){
   const list=el("div");screen("📸 SGrams",btn("📷 Posting foto",()=>pick(img=>newPost({img,text:(prompt("Keterangan:")||"").slice(0,300)}).catch(fail))),list);
-  posts(all=>list.replaceChildren(...all.filter(x=>!x[1].video).map(x=>post(x,"card"))));
+  posts(all=>list.replaceChildren(...all.filter(x=>!x[1].video&&!x[1].hasVideo).map(x=>post(x,"card"))));
 }
 async function video(){
   const list=el("div",{className:"reels"});screen("🎬 SVideos",list);
-  action("＋ Video",()=>{const url=prompt("Tautan video .mp4 (https):")?.trim();if(url?.startsWith("https://"))return newPost({video:url,text:(prompt("Keterangan:")||"").slice(0,300)})});
-  posts(all=>{const top=list.scrollTop;list.replaceChildren(...all.filter(x=>x[1].video).map(x=>post(x,"reel")));list.scrollTop=top});
+  action("＋ Video",uploadVideo);
+  posts(all=>{const top=list.scrollTop;list.replaceChildren(...all.filter(x=>x[1].video||x[1].hasVideo).map(x=>post(x,"reel")));list.scrollTop=top});
 }
 async function profile(){
   const field=(k,label,max)=>el("input",{value:me[k]||"",placeholder:label,maxLength:max,id:"f_"+k});
   const save=data=>R.child("users/"+uid).update(data).then(()=>{Object.assign(me,data);show("profile")}).catch(fail);
   const n=field("name","Nama",30),a=field("about","Info",100);
-  screen("👤 Profil",el("div",{className:"form"},el("div",{style:"justify-self:center"},av(me.name,me.photo)),el("b",{textContent:"@"+me.user}),btn("Ganti foto",()=>pick(photo=>save({photo}))),n,a,
+  screen("👤 Profil",el("div",{className:"form"},el("div",{style:"justify-self:center"},av(me.name,me.photo)),el("b",{textContent:"@"+me.user}),el("small",{textContent:"ID Akun: "+(B.currentUser?.uid||"belum tersambung"),style:"overflow-wrap:anywhere;user-select:all"}),btn("📋 Salin ID",()=>B.currentUser&&navigator.clipboard.writeText(B.currentUser.uid).then(()=>alert("ID disalin.")).catch(fail)),btn("Ganti foto",()=>pick(photo=>save({photo}))),n,a,
     btn("Simpan",()=>save({name:n.value.trim()||me.name,about:a.value.trim()}),"gold"),
     btn("Keluar",async()=>{await A.signOut();await B.signOut();location.reload()})));
 }
